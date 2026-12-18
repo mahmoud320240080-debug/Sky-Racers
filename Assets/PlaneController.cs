@@ -4,6 +4,8 @@ using UnityEngine.InputSystem;
 public class PlaneController : MonoBehaviour
 {
     public PlaneStats stats;
+
+    [Header("Movement")]
     public float currentSpeed = 0f;
     public float maxSpeed = 30f;
     public float acceleration = 10f;
@@ -14,14 +16,20 @@ public class PlaneController : MonoBehaviour
     public float bankSmooth = 5f;
 
     [Header("Nitro")]
-    public float nitroAmount = 100f;      // الشريط الحالي (Youssef هيقراه في الـ HUD)
+    public float nitroAmount = 100f;   // Youssef reads this for the HUD
     public float maxNitro = 100f;
-    public float nitroDrain = 30f;        // بينقص كام في الثانية
-    public float nitroRecharge = 10f;     // بيتعبّى كام في الثانية
-    public float nitroMultiplier = 1.6f;  // السرعة القصوى بتتضرب في كام
+    public float nitroDrain = 30f;
+    public float nitroRecharge = 10f;
+    public float nitroMultiplier = 1.6f;
     public bool isNitroActive = false;
+    public ParticleSystem nitroEffect;
+
+    [Header("Control")]
+    public bool canControl = true;     // Youssef can set this false during the countdown
+    public bool showDebugText = true;
 
     float yaw, pitch, roll;
+    float lastHitTime = -10f;
 
     void Start()
     {
@@ -39,15 +47,23 @@ public class PlaneController : MonoBehaviour
         var k = Keyboard.current;
         if (k == null) return;
 
-        // النيتروا: Left Shift
+        if (!canControl)
+        {
+            isNitroActive = false;
+            SetFlame(false);
+            return;
+        }
+
+        // Nitro: Left Shift
         isNitroActive = k.leftShiftKey.isPressed && nitroAmount > 0f;
         if (isNitroActive)
             nitroAmount -= nitroDrain * Time.deltaTime;
         else
             nitroAmount += nitroRecharge * Time.deltaTime;
         nitroAmount = Mathf.Clamp(nitroAmount, 0f, maxNitro);
+        SetFlame(isNitroActive);
 
-        // السرعة
+        // Speed: W / S
         float throttle = (k.wKey.isPressed ? 1f : 0f) - (k.sKey.isPressed ? 1f : 0f);
         if (isNitroActive) throttle = 1f;
 
@@ -60,16 +76,16 @@ public class PlaneController : MonoBehaviour
         else
             currentSpeed = Mathf.Max(currentSpeed, 0f);
 
-        // اللف
+        // Turn: A / D
         float turn = (k.dKey.isPressed ? 1f : 0f) - (k.aKey.isPressed ? 1f : 0f);
         yaw += turn * turnSpeed * Time.deltaTime;
 
-        // الصعود والنزول
+        // Pitch: Up / Down arrows
         float pitchInput = (k.downArrowKey.isPressed ? 1f : 0f) - (k.upArrowKey.isPressed ? 1f : 0f);
         pitch += pitchInput * pitchSpeed * Time.deltaTime;
         pitch = Mathf.Clamp(pitch, -maxPitch, maxPitch);
 
-        // الميل
+        // Banking
         float targetRoll = -turn * maxBank;
         roll = Mathf.Lerp(roll, targetRoll, bankSmooth * Time.deltaTime);
 
@@ -77,9 +93,27 @@ public class PlaneController : MonoBehaviour
         transform.Translate(Vector3.forward * currentSpeed * Time.deltaTime);
     }
 
-    // أرقام مؤقتة على الشاشة (Youssef هيعمل HUD حقيقي بعدين)
+    void SetFlame(bool on)
+    {
+        if (nitroEffect == null) return;
+        var em = nitroEffect.emission;
+        em.enabled = on;
+    }
+
+    // Hitting an obstacle (tag "Obstacle") slows the plane down
+    void OnTriggerEnter(Collider other)
+    {
+        if (other.CompareTag("Obstacle") && Time.time - lastHitTime > 0.5f)
+        {
+            currentSpeed *= 0.3f;
+            lastHitTime = Time.time;
+        }
+    }
+
+    // Temporary on-screen numbers (Youssef builds the real HUD)
     void OnGUI()
     {
+        if (!showDebugText) return;
         GUI.skin.label.fontSize = 24;
         GUI.Label(new Rect(15, 10, 400, 35), "Speed: " + currentSpeed.ToString("F1"));
         GUI.Label(new Rect(15, 45, 400, 35), "Nitro: " + nitroAmount.ToString("F0"));
